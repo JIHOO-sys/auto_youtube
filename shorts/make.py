@@ -31,6 +31,8 @@ script.json:
      "max_len": "optional cap in seconds instead of MAX_LEN, only for a character intro",
      any source scene must set "subject": [x0, y0, x1, y1] - the main character's whole body for the whole scene (never
                 cut; it must fill SUBJECT_MIN of the picture) - and may set "box": [x0, y0, x1, y1]
+     a scene may set "together": true when two or more animals must share the picture (play, fight, nursing): its "box"
+                is then kept whole up to 4:3, letterboxed in the 3:4 band; every other scene fills the band
      a scene may set "cutaway": true when the story shows what the main character deals with (the other animal, the toy,
                 the food) without the character in it: "subject" is then that animal / thing, held to the same rules (0..1 of the SOURCE frame) around everything that must be seen
                 for the whole scene - the character's full body, what it wants (toy, food), other animals; the zoom never
@@ -83,7 +85,9 @@ def tall(script):
         BADGE_Y = 430  # under the title, which now sits on the picture
         WIDEST = (PICK_W / PICK_H) if script.get("style") == "pick" else ZOOM_W / ZOOM_H
 
-def window(sw, sh, cx=0.5, cy=0.5, zoom=None, cut=0.0, box=None, aspect=None, subject=None):
+TOGETHER = 4 / 3  # "together": true scenes (2+ animals that must share the picture): box kept up to this wide
+
+def window(sw, sh, cx=0.5, cy=0.5, zoom=None, cut=0.0, box=None, aspect=None, subject=None, together=False):
     """The part of the source shown sharp, (x0, y0, w, h) in source pixels: the bottom `cut` share is dropped (subtitles
     burned into the source), then a window 1/zoom of what is left, centred on the animal at cx, cy where it fits.
     Wide sources get a 9:8 window (shown 1080x960), narrow ones keep their own shape.
@@ -104,8 +108,9 @@ def window(sw, sh, cx=0.5, cy=0.5, zoom=None, cut=0.0, box=None, aspect=None, su
         w = max(w, bx1 - bx0, (by1 - by0) * a)
     w = min(w, sw)
     h = min(w / a, uh)
-    if w / h > WIDEST:
-        w = h * WIDEST
+    widest = max(WIDEST, TOGETHER) if together else WIDEST
+    if w / h > widest:
+        w = h * widest
         if subject:
             sx0, sx1 = subject[0] * sw, subject[2] * sw
             pw = (sx1 - sx0) * BOX_PAD
@@ -124,8 +129,8 @@ def union(*boxes):
     boxes = [b for b in boxes if b]
     return [min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)] if boxes else None
 
-def fit(sw, sh, cx=0.5, cy=0.5, zoom=None, cut=0.0, box=None, subject=None):
-    x0, y0, w, h = window(sw, sh, cx, cy, zoom, cut, box, subject=subject)
+def fit(sw, sh, cx=0.5, cy=0.5, zoom=None, cut=0.0, box=None, subject=None, together=False):
+    x0, y0, w, h = window(sw, sh, cx, cy, zoom, cut, box, subject=subject, together=together)
     top, dh = shown(sw, sh, cut, w, h)
     return ("[0:v]split[a][b];[a]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=30:5,"
             f"eq=brightness=-0.12[bg];[b]crop={w}:{h}:{x0}:{y0},scale=1080:{dh}[fg];[bg][fg]overlay=0:{top},fps=30,setsar=1")
@@ -313,7 +318,8 @@ def frames(script, outdir):
             continue
         box = union(s.get("box"), s.get("subject"))
         x0, y0, w, h = (window(sw, sh, cut=cut, box=box, aspect=PICK_W / PICK_H, zoom=None if box else 1.0, subject=s.get("subject"))
-                        if script.get("style") == "pick" else window(sw, sh, s.get("cx", 0.5), s.get("cy", 0.5), s.get("zoom"), cut, box, subject=s.get("subject")))
+                        if script.get("style") == "pick" else window(sw, sh, s.get("cx", 0.5), s.get("cy", 0.5), s.get("zoom"), cut, box, subject=s.get("subject"),
+                                                 together=bool(s.get("together"))))
         with tempfile.TemporaryDirectory() as tmp:
             shots = []
             for st in starts:
@@ -452,7 +458,8 @@ def make(script, out):
             ch = sh * (1 - cut)  # source height left once burned-in subtitles are cut off
             # "subject" (the main character's whole body) always stays in the picture, whatever "box" says
             view = lambda s: dict(cx=s.get("cx", 0.5), cy=s.get("cy", 0.5), zoom=s.get("zoom"), cut=cut,
-                                  box=union(s.get("box"), s.get("subject")), subject=s.get("subject"))
+                                  box=union(s.get("box"), s.get("subject")), subject=s.get("subject"),
+                                  together=bool(s.get("together")))
             def screen(x, y, s):
                 """Source-frame fraction -> output pixel, following fit() / FIT_PICK / FIT_PICK_V."""
                 if pick and not pick["vertical"]:  # fit_pick's window in the 1080x810 band
