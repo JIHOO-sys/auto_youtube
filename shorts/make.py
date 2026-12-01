@@ -71,12 +71,15 @@ NOTE_Y = 1385  # pick style: the comment line's top
 
 def tall(script):
     """The tall layout - every Short since 11/7 (asked for 수달 사쿠라 first: the picture looked short), "tall": false for
-    the old one - a taller picture, burned-in source subtitles may show. Dub style: a 1080x1080 square from y 300, the 2-line title over its top edge, captions still under it at 1440.
+    the old one - a taller picture, burned-in source subtitles may show. Dub style: a 1080x1440 portrait picture from y 300 (12/1; was a square), the 2-line title over its top edge.
     Pick style: the band grows 810 -> 940 and the comment line moves down. Both always fill their band (no letterbox
     unless the main character is wider). Sets the module layout, so call it before frames() / make()."""
     global ZOOM_H, ZOOM_TOP, PICK_H, WIDEST, BADGE_Y, NOTE_Y
     if script.get("tall", True):
-        ZOOM_H, ZOOM_TOP, PICK_H, NOTE_Y = 1080, 300, 940, 1490
+        # dub style 12/1: a 3:4 portrait picture 1080x1440 (y 300-1740), like other Shorts channels' cut of the same
+        # footage - captions, outro and arrow sit on the picture. The band is always filled: a "box" wider than 3:4 loses
+        # its sides, only the main character ("subject") is never cut (then the picture letterboxes in the band)
+        ZOOM_H, ZOOM_TOP, PICK_H, NOTE_Y = 1440, 300, 940, 1490
         BADGE_Y = 430  # under the title, which now sits on the picture
         WIDEST = (PICK_W / PICK_H) if script.get("style") == "pick" else ZOOM_W / ZOOM_H
 
