@@ -162,6 +162,11 @@ SUBJECT_MIN = 0.10  # the main character's body must fill at least this share of
 MAX_LEN = 20    # seconds; viewers stay ~13 s on average: 16-18 s keeps a 70-80% average view and room for the story
 HOOK_MAX = 0.8  # "hook": the funniest moment flashed first, before scene 1
 MOTION_MIN = 6.0  # mean frame-to-frame change (0-255 grey, 64x36, 5 fps) below this = a still shot: never used
+# slow-moving characters whose Shorts kept looking alike (asked 12/9): their scenes must move this much
+MOTION_ACTIVE = {"샤바니": 9.0, "히마와리": 9.0}
+
+def motion_min(script):
+    return next((v for k, v in MOTION_ACTIVE.items() if script.get("badge", "").startswith(k)), MOTION_MIN)
 
 def motion(src, start, dur, box=None):
     """How much the picture moves from start for dur seconds, inside box (x0, y0, w, h: the part the Short shows) or
@@ -523,8 +528,8 @@ def make(script, out):
             if script.get("source") and s.get("src"):
                 box = None if pick else window(sw, sh, **view(s))
                 m = sum(motion(script["source"], st, d / len(s["src"]), box) for st in s["src"]) / len(s["src"])
-                if m < MOTION_MIN:
-                    problems.append(f"scene {i} at {s['src'][0]:.1f}s is a still shot (motion {m:.1f} < {MOTION_MIN}) - pick a moving moment (--motion)")
+                if m < motion_min(script):
+                    problems.append(f"scene {i} at {s['src'][0]:.1f}s moves too little (motion {m:.1f} < {motion_min(script)}) - pick a livelier moment (--motion)")
                 if script.get("badge") and not s.get("subject"):
                     problems.append(f"scene {i} has no \"subject\" (the main character's whole body, or with \"cutaway\" "
                                     "the animal / thing it deals with)")
