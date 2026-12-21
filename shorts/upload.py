@@ -200,6 +200,8 @@ if __name__ == "__main__":
     p.add_argument("--first", action="store_true", help="put it at the top of --playlist (character intro)")
     p.add_argument("--checked", help="self-review, required with --episode: where the title's moment is seen on make.py's "
                    "<video>.review.png, with seconds, e.g. '6~9초 아빠가 아들을 쫓아 뛰어감, 12초 발을 잡음'")
+    p.add_argument("--lines-checked", help="caption check, required with --episode: one entry per numbered line of make.py's "
+                   "<video>.lines.png, separated by ';', each saying what that frame shows, e.g. '1 하품하는 얼굴; 2 고개 돌림; ...'")
     p.add_argument("--episode", action="store_true", help="number the title as the series' next episode (needs --playlist); "
                    "also keeps a small copy in Drive for the weekly compilation")
     a = p.parse_args()
@@ -238,6 +240,16 @@ if __name__ == "__main__":
             p.error("no <video>.review.png - make it with make.py and look at it first")
         if not (a.checked and re.search(r"\d+(\.\d+)?\s*(~\s*\d+(\.\d+)?\s*)?초", a.checked)):
             p.error("--checked '<n~m초 what is seen>' is required: where on the review sheet the title's moment shows")
+        # caption check (12/21 채널 주인): every caption line looked at against its own frame before upload
+        stem = os.path.splitext(a.video)[0]
+        if os.path.exists(stem + ".lines.json"):
+            caps = json.load(open(stem + ".lines.json"))
+            if not os.path.exists(stem + ".lines.png"):
+                p.error("no <video>.lines.png - make it with make.py and look at it first")
+            seen = [x for x in re.split(r"[;\n]", a.lines_checked or "") if x.strip()]
+            if len(seen) < len(caps):
+                p.error(f"--lines-checked has {len(seen)} entries for {len(caps)} captions: open <video>.lines.png and say, "
+                        "for every numbered line, what its frame shows ('1 ...; 2 ...') - fix the script if a line does not fit")
         n = next_episode(a.playlist)
         a.title = episode_title(a.playlist, a.title, n)
         a.title_ja = a.title_ja and episode_title(a.playlist, a.title_ja, n, names.get("ja"))
