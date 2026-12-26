@@ -303,6 +303,21 @@ def review_sheet(video):
        "tile=8x5", "-frames:v", "1", out)
     return out
 
+def caption_sheet(video):
+    """<video>.lines.png: one frame per caption, taken mid-way through it on the finished Short (the caption is burned
+    in), numbered 1..n - each line's words must match what the picture shows at that moment (upload.py --lines-checked)."""
+    caps = json.load(open(os.path.splitext(video)[0] + ".lines.json"))
+    out = os.path.splitext(video)[0] + ".lines.png"
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, (a, b, _) in enumerate(caps):
+            ff("-ss", f"{(a + b) / 2:.2f}", "-i", video, "-frames:v", "1", "-vf",
+               f"scale=360:-2,drawtext=text='{i + 1}  {a:.1f}-{b:.1f}s':x=8:y=8:fontsize=30:fontcolor=yellow:box=1:boxcolor=black",
+               os.path.join(tmp, f"{i:03d}.png"))
+        ff("-i", os.path.join(tmp, "%03d.png"), "-vf", f"tile=6x{max(1, -(-len(caps) // 6))}", "-frames:v", "1", out)
+    for i, (a, b, x) in enumerate(caps):
+        print(f"  {i + 1:2d} {a:5.1f}-{b:5.1f}s  {x}")
+    return out
+
 def frames(script, outdir):
     """framing check, one image per scene (hook = scene 0 when there is one): source frames at the start, middle and end
     of every cut with the shown window drawn in green - the character's whole body, what it is after and the other
@@ -599,6 +614,9 @@ def make(script, out):
                "-vf", f"subtitles={sub}:fontsdir={fontsdir}", "-map", "0:v", "-map", "1:a", "-t", f"{t:.3f}",
                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", path)
+        # caption times + text for caption_sheet / upload.py --lines-checked
+        json.dump([[round(a, 2), round(b, 2), re.sub(r"\{[^}]*\}", "", x).replace("\\N", " ")] for a, b, x in timeline],
+                  open(os.path.splitext(out)[0] + ".lines.json", "w"), ensure_ascii=False)
     return out
 
 if __name__ == "__main__":
@@ -640,4 +658,7 @@ if __name__ == "__main__":
     print(f"{out} ({d:.1f}s)")
     review = review_sheet(out)
     print(f"review {review}: open it and check the title against the picture before upload.py (PLAN.md 검수)")
+    if os.path.exists(os.path.splitext(out)[0] + ".lines.json"):
+        lines = caption_sheet(out)
+        print(f"captions {lines}: open it and check every numbered line against its frame (upload.py --lines-checked)")
     if d > script.get("max_len", MAX_LEN): sys.exit(f"too long: {d:.1f}s > {script.get('max_len', MAX_LEN)}s - cut scenes (aim for 15-20 s) and make it again")
